@@ -42,13 +42,16 @@ Duração total do Gate 0: 2–4 h (20 min de conversa + preparo + análise dos 
 
 Data do sábado: ____/____/______
 
-| # | Arquivo | Formato desejado | Recebido | Observações (nome do relatório / tela de origem) |
+| # | Arquivo | Formato desejado | Recebido | O que confirmar ao receber |
 | :-- | :-- | :-- | :-- | :-- |
-| 1 | Relatório operacional do AppBarber (itens, profissional, categoria, forma de pagamento, horário) | CSV ou Excel | [ ] | |
-| 2 | Extrato bancário do dia (Pix recebidos) | OFX (preferido) ou CSV | [ ] | Banco: ________ |
-| 3 | Relatório da adquirente do dia (NSU, bruto, líquido, modalidade) | CSV ou Excel | [ ] | Adquirente: ________ |
-| 4 | Movimentação da gaveta: troco inicial, reforços, sangrias, estornos, contagem final | Foto de caderno / planilha / de memória | [ ] | |
-| 5 | Resumo do fechamento que ele fez (Muse ou manual) e quanto pagou a cada barbeiro | Print / PDF / planilha | [ ] | |
+| 1 | AppBarber: **Relatório de Comissões** por profissional (serviços, produtos, gorjetas, comissão/repasse calculado pelo sistema) | CSV ou Excel, original | [ ] | Período = o sábado; nome do menu de origem; se a comissão já desconta taxa |
+| 2 | AppBarber: **Relatório de Caixa / Movimentações** (saldo inicial, entradas, suprimentos/reforços, sangrias e despesas, saldo final) | CSV ou Excel, original | [ ] | Se "despesas" existe como linha separada (o motor ainda não modela despesas) |
+| 3 | AppBarber: **Detalhamento de atendimentos / comandas** (profissional, itens, valores, forma de pagamento, cancelamentos e estornos) | CSV ou Excel, original | [ ] | Forma de pagamento usa PIX, DINHEIRO, DEBITO, CREDITO_AVISTA ou parcelado? Tem NSU? |
+| 4 | Extrato bancário do dia (Pix) | OFX (preferido) ou CSV | [ ] | Banco: ________. Se vier só CSV, o parser ainda não existe |
+| 5 | Relatório da maquininha / adquirente do dia (bruto, taxa, líquido, modalidade, NSU quando houver) | CSV, Excel ou resumo do dia | [ ] | Adquirente: ________. Integrada (tem NSU) ou avulsa? |
+| 6 | Fechamento do Muse ou anotação manual do dia | Print, PDF ou planilha | [ ] | Usado só como comparativo lado a lado. **Não é gabarito** (o gabarito é o contrato) |
+
+Como a documentação pública do AppBarber não lista nomes fixos de menus, peça ao dono que baixe os arquivos no painel web e envie as exportações originais, sem editar as planilhas.
 
 **Se algum item só existe em papel (filipeta) ou em foto:** registrar aqui. OCR está fora da v1; vale perguntar se a adquirente permite exportar o relatório digital.
 
