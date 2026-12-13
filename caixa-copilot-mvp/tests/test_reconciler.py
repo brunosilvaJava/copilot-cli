@@ -117,3 +117,16 @@ def test_random_scenarios_always_one_state_per_line():
         r = reconcile(cs, ss, P)
         assert check_operational(cs, r.op_states) == [], seed
         assert check_financial(r.fin_lines) == [], seed
+
+
+def _fee_case(extra_fee_cents):
+    cs = [com("A", T0, PaymentMethod.DEBITO, 4500, nsu="N1")]
+    # taxa esperada: 4500 * 149 bps = 67,05 -> 67
+    ss = [st("N1", T0, 4500, 4500 - 67 - extra_fee_cents, PaymentMethod.DEBITO, SettlementSource.ACQUIRER)]
+    return reconcile(cs, ss, P).codes()
+
+
+def test_fee_discrepancy_tolerance_is_five_cents_per_settlement():
+    assert P.fee_tolerance_cents == 5 and P.amount_tolerance_cents == 1
+    assert _fee_case(0) == [] and _fee_case(5) == []      # até 5 centavos: aceito
+    assert _fee_case(6) == ["FEE_DISCREPANCY"]            # acima: divergência

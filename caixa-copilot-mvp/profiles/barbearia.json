@@ -14,5 +14,6 @@
     "default": {"SERVICO": 5000, "PRODUTO": 1000, "GORJETA": 10000}
   },
   "amount_tolerance_cents": 1,
+  "fee_tolerance_cents": 5,
   "match_window_minutes": 30
 }

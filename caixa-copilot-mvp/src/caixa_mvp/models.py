@@ -112,7 +112,8 @@ class Profile(_Strict):
     rounding: str = "ROUND_HALF_EVEN"
     payment_fees_bps: dict[PaymentMethod, int]
     commission_bps: dict[str, CommissionRates]  # "default" + overrides por profissional
-    amount_tolerance_cents: int = 1
+    amount_tolerance_cents: int = 1   # pareamento de valor (bruto)
+    fee_tolerance_cents: int = 5      # FEE_DISCREPANCY: desvio máximo da taxa por liquidação
     match_window_minutes: int = 30
 
     @field_validator("rounding")

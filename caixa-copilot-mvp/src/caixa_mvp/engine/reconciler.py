@@ -133,7 +133,7 @@ def reconcile(comandas: list[Comanda], settlements: list[Settlement], profile: P
         net = sum(f.s.net_cents for f in f_list)
         expected = sum(div_half_even(x.amount * profile.payment_fees_bps[x.method], BPS_TOTAL) for x in ops)
         actual = gross - net
-        if abs(actual - expected) > tol * len(f_list):
+        if abs(actual - expected) > profile.fee_tolerance_cents * len(f_list):
             divs.append(Divergence("FEE_DISCREPANCY", tuple(x.ref for x in ops), tuple(f.ref for f in f_list),
                                    gross, f_list[0].s.occurred_at, (o.method.value,),
                                    (("fee_esperada_cents", expected), ("fee_real_cents", actual),
