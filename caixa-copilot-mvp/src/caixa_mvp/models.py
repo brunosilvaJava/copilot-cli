@@ -32,6 +32,7 @@ class CashMovementKind(str, Enum):
     REFORCO = "REFORCO"
     SANGRIA = "SANGRIA"
     ESTORNO_ESPECIE = "ESTORNO_ESPECIE"
+    DESPESA = "DESPESA"  # pagamento feito com dinheiro da gaveta (café, material, troco para entregador...)
 
 
 class _Strict(BaseModel):
@@ -91,6 +92,7 @@ class DrawerDay(_Strict):
     troco_inicial_cents: int = Field(ge=0)
     movements: tuple[CashMovement, ...] = ()
     contagem_fisica_cents: int = Field(ge=0)
+    saldo_final_sistema_cents: int | None = None  # saldo que o AppBarber mostra no fechamento (só conferência)
 
 
 class CommissionRates(_Strict):

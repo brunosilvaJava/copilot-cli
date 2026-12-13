@@ -96,7 +96,11 @@ if rep.explanations:
                   for k, v in legend(rep.reconciliation.divergences).items()])
 if rep.drawer:
     d = rep.drawer
-    st.write(f"Gaveta: esperado **{brl(d.saldo_esperado_cents)}**, contado **{brl(d.contagem_fisica_cents)}** → {d.sign}")
+    st.write(f"Gaveta: esperado **{brl(d.saldo_esperado_cents)}**, contado **{brl(d.contagem_fisica_cents)}** → {d.sign}"
+             + (f" (inclui despesas de {brl(d.despesas_cents)})" if d.despesas_cents else ""))
+    if d.diferenca_vs_sistema_cents:
+        st.info(f"O saldo do AppBarber ({brl(d.sistema_saldo_cents)}) difere do esperado pelo motor em "
+                f"{brl(d.diferenca_vs_sistema_cents)}. Veja se há movimentação lançada só de um lado.")
 
 st.subheader("5. Repasses por profissional")
 s = rep.split

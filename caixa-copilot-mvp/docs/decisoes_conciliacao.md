@@ -18,7 +18,7 @@ Estas decisões são minhas, tomadas a pedido, e podem ser revertidas. O dono do
 
 ## Continua em aberto (depende do arquivo real)
 
-- Relatório de caixa com "despesas": o motor não modela despesa.
+- ~~Relatório de caixa com "despesas": o motor não modela despesa.~~ **Feito** (branch `claude/despesa-no-caixa`): `DESPESA` é um tipo de movimentação que reduz o saldo esperado da gaveta. Despesa que saiu do caixa e não foi anotada aparece como falta de igual valor. `parse_cash_report` lê o relatório de caixa do AppBarber e o saldo final dele serve só de conferência (`diferenca_vs_sistema_cents`), sem criar código de divergência novo. A contagem física continua informada por quem fecha o caixa.
 - ~~Extrato bancário em CSV: sem parser.~~ **Feito** (`parse_bank_csv`, branch `claude/parser-extrato-csv`): aceita cabeçalhos variados, linhas de abertura, sinal por `D/C`, sufixo `C`/`D` ou valor negativo. Sem hora na data, o pareamento usa só o dia e vendas de mesmo valor viram `AMBIGUOUS_MATCH`.
 - ~~Relatório de atendimentos do AppBarber: sem parser.~~ **Feito** (`parse_appointments_wide`, branch `claude/parser-atendimentos`; `parse_operational_report` detecta o formato). O layout é um palpite: confirmar com o arquivo real.
 - Relatório de comissões do AppBarber: sem parser (serve só para comparar com o contrato, como achado de auditoria).

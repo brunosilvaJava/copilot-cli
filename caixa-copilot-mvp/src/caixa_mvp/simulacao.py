@@ -25,6 +25,7 @@ MAIN = "2026-12-12"  # sábado com divergências plantadas
 PILOT_DATES = ["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"]  # 4 sábados seguidos
 PLANTED = {"MISSING_SETTLEMENT", "FEE_DISCREPANCY", "DUPLICATE_SETTLEMENT", "CANCELLED_SALE",
            "EXPECTED_CASH_MISMATCH"}
+DESPESA_CENTS = 3500  # despesa fictícia paga com dinheiro da gaveta no sábado plantado
 MUSE_DELTA = {"PROF_03": 1200}  # pagamento histórico simulado a mais: achado de auditoria, não bug
 CARD = {"DEBITO", "CREDITO_AVISTA", "CREDITO_PARCELADO"}
 DT = "%d/%m/%Y %H:%M"
@@ -103,13 +104,15 @@ def generate_day(day: datetime, planted: bool, prof: Profile) -> dict:
                 cash += v
             sis.append(["PAGAMENTO", cid, at.strftime(DT), status, "", "", "", _money(v), method, n_nsu])
     troco, reforco, sangria = 10_000, 5_000, 6_000
-    esperado = troco + cash + reforco - sangria
+    despesa = DESPESA_CENTS if planted else 0
+    esperado = troco + cash + reforco - sangria - despesa
     contagem = esperado - (2_000 if planted else 0)
-    gaveta = {"troco_inicial": _money(troco),
-              "movimentos": [{"tipo": "REFORCO", "valor": _money(reforco), "hora": day.replace(hour=9).strftime(DT)},
-                             {"tipo": "SANGRIA", "valor": _money(sangria),
-                              "hora": day.replace(hour=12, minute=30).strftime(DT)}],
-              "contagem_fisica": _money(contagem)}
+    movs = [{"tipo": "REFORCO", "valor": _money(reforco), "hora": day.replace(hour=9).strftime(DT)},
+            {"tipo": "SANGRIA", "valor": _money(sangria), "hora": day.replace(hour=12, minute=30).strftime(DT)}]
+    if despesa:
+        movs.append({"tipo": "DESPESA", "valor": _money(despesa), "hora": day.replace(hour=15, minute=10).strftime(DT),
+                     "obs": "Compra de café e copos (fictícia)"})
+    gaveta = {"troco_inicial": _money(troco), "movimentos": movs, "contagem_fisica": _money(contagem)}
     return {"sistema": sis, "adquirente": acq, "ofx": ofx, "gaveta": gaveta}
 
 
@@ -273,7 +276,6 @@ def render(base: Path) -> str:
 # ---------------------------------------------------------------------------
 # Arquivos FICTÍCIOS para as decisões em aberto. Os formatos são palpites: o AppBarber real pode ser diferente.
 # ---------------------------------------------------------------------------
-DESPESA_CENTS = 3500
 
 
 def _w(path: Path, header: list[str], rows: list[list], encoding: str = "utf-8") -> None:

@@ -10,7 +10,13 @@
       "tipo": "SANGRIA",
       "valor": "60,00",
       "hora": "12/12/2026 12:30"
+    },
+    {
+      "tipo": "DESPESA",
+      "valor": "35,00",
+      "hora": "12/12/2026 15:10",
+      "obs": "Compra de café e copos (fictícia)"
     }
   ],
-  "contagem_fisica": "300,00"
+  "contagem_fisica": "265,00"
 }

@@ -252,7 +252,8 @@ def reconcile(comandas: list[Comanda], settlements: list[Settlement], profile: P
             divs.append(Divergence("EXPECTED_CASH_MISMATCH", (), (), abs(r.diferenca_cents), None, ("DINHEIRO",),
                                    (("saldo_esperado_cents", r.saldo_esperado_cents),
                                     ("contagem_fisica_cents", r.contagem_fisica_cents),
-                                    ("diferenca_cents", r.diferenca_cents))))
+                                    ("diferenca_cents", r.diferenca_cents),
+                                    ("despesas_cents", r.despesas_cents))))
 
     # --- Estados finais (um por linha) ---
     bad_ops = {r for d in divs if d.code not in {"FEE_DISCREPANCY", "EXPECTED_CASH_MISMATCH", "CANCELLED_SALE"}

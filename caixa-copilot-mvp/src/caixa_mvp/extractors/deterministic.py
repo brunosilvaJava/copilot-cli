@@ -192,9 +192,20 @@ def parse_ofx(path: str | Path) -> list[Settlement]:
 
 # ---------- gaveta ----------
 
+_CASH_ALIASES = {"SUPRIMENTO": "REFORCO", "ESTORNO": "ESTORNO_ESPECIE", "RETIRADA": "SANGRIA"}
+
+
+def _cash_kind(raw: str) -> CashMovementKind:
+    k = _norm(raw).upper().replace(" ", "_")
+    try:
+        return CashMovementKind(_CASH_ALIASES.get(k, k))
+    except ValueError as e:
+        raise ParseError(f"tipo de movimentação desconhecido: {raw!r}") from e
+
+
 def parse_drawer(path: str | Path) -> DrawerDay:
     d = json.loads(_decode(Path(path).read_bytes()))
-    moves = tuple(CashMovement(kind=CashMovementKind(m["tipo"].upper()),
+    moves = tuple(CashMovement(kind=_cash_kind(m["tipo"]),
                                amount_cents=parse_money_cents(m["valor"]),
                                at=parse_datetime(m["hora"]) if m.get("hora") else None,
                                note=m.get("obs"))
@@ -362,3 +373,34 @@ def parse_operational_report(path: str | Path) -> list[Comanda]:
     if rows and str(rows[0].get("tipo") or "").strip().upper() in {"ITEM", "PAGAMENTO"}:
         return parse_system_report(path)
     return parse_appointments_wide(path)
+
+
+def parse_cash_report(path: str | Path, contagem_fisica_cents: int) -> DrawerDay:
+    """Relatório de caixa do AppBarber (tipo;hora;descricao;valor): SALDO_INICIAL, SUPRIMENTO, SANGRIA, DESPESA,
+    ESTORNO, ENTRADA (ignorada: o motor recalcula as vendas em dinheiro) e SALDO_FINAL_SISTEMA (só conferência).
+    A contagem física não vem do sistema: quem fecha o caixa informa."""
+    troco: int | None = None
+    final: int | None = None
+    moves: list[CashMovement] = []
+    for n, row in enumerate(read_table(path), start=2):
+        try:
+            tipo, valor = _need(row, "tipo", "valor")
+            k = _norm(tipo).upper().replace(" ", "_")
+            cents = parse_money_cents(valor)
+            if k == "SALDO_INICIAL":
+                troco = cents
+            elif k == "SALDO_FINAL_SISTEMA":
+                final = cents
+            elif k == "ENTRADA":
+                continue
+            else:
+                hora = str(row.get("hora") or "").strip()
+                moves.append(CashMovement(kind=_cash_kind(k), amount_cents=cents,
+                                          at=None, note=(str(row.get("descricao") or "").strip() or None)
+                                          if not hora else f"{hora} {row.get('descricao') or ''}".strip()))
+        except (ParseError, ValueError) as e:
+            raise ParseError(f"{path}: linha {n}: {e}") from e
+    if troco is None:
+        raise ParseError(f"{path}: SALDO_INICIAL não encontrado")
+    return DrawerDay(troco_inicial_cents=troco, movements=tuple(moves),
+                     contagem_fisica_cents=contagem_fisica_cents, saldo_final_sistema_cents=final)
