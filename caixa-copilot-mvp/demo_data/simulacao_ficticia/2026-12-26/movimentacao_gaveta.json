@@ -1,0 +1,16 @@
+{
+  "troco_inicial": "100,00",
+  "movimentos": [
+    {
+      "tipo": "REFORCO",
+      "valor": "50,00",
+      "hora": "26/12/2026 09:00"
+    },
+    {
+      "tipo": "SANGRIA",
+      "valor": "60,00",
+      "hora": "26/12/2026 12:30"
+    }
+  ],
+  "contagem_fisica": "215,00"
+}
