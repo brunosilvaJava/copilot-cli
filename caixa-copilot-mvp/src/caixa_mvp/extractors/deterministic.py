@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import re
+import unicodedata
 from collections import OrderedDict
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -201,3 +202,80 @@ def parse_drawer(path: str | Path) -> DrawerDay:
     return DrawerDay(troco_inicial_cents=parse_money_cents(d["troco_inicial"]),
                      movements=moves,
                      contagem_fisica_cents=parse_money_cents(d["contagem_fisica"]))
+
+
+# ---------- extrato bancário em CSV ----------
+
+def _norm(h: object) -> str:
+    t = unicodedata.normalize("NFKD", str(h or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", t).strip()
+
+
+_COLS = {
+    "data": ("data/hora", "data hora", "datahora", "data", "data lancamento", "dt"),
+    "hora": ("hora",),
+    "hist": ("historico", "descricao", "memo", "lancamento", "detalhe"),
+    "doc": ("documento", "id", "fitid", "identificador", "n documento", "nr documento", "protocolo"),
+    "valor": ("valor", "valor (r$)", "valor r$"),
+    "dc": ("d/c", "dc", "tipo", "natureza", "c/d"),
+}
+
+
+def _pick(row: dict, key: str) -> str:
+    for alias in _COLS[key]:
+        if alias in row and str(row[alias] or "").strip():
+            return str(row[alias]).strip()
+    return ""
+
+
+def _bank_rows(path: Path) -> list[dict]:
+    if path.suffix.lower() in {".xlsx", ".xlsm"}:
+        return [{_norm(k): v for k, v in r.items()} for r in read_table(path)]
+    lines = _decode(path.read_bytes()).splitlines()
+    for i, ln in enumerate(lines):  # pula linhas de abertura (agência, conta, período)
+        n = _norm(ln)
+        if "valor" in n and "data" in n:
+            head = i
+            break
+    else:
+        raise ParseError(f"{path}: cabeçalho com 'Data' e 'Valor' não encontrado")
+    delim = ";" if lines[head].count(";") >= lines[head].count(",") else ","
+    reader = csv.DictReader(io.StringIO("\n".join(lines[head:])), delimiter=delim)
+    return [{_norm(k): (v or "").strip() for k, v in r.items() if k} for r in reader]
+
+
+def parse_bank_csv(path: str | Path) -> list[Settlement]:
+    """Extrato bancário em CSV/Excel. Créditos viram valor positivo; débitos, negativo (a conciliação os ignora).
+    Sinal: coluna D/C, sufixo C/D no valor ou valor negativo. Sem hora na data => has_time=False."""
+    out: list[Settlement] = []
+    for n, row in enumerate(_bank_rows(Path(path)), start=1):
+        raw_val = _pick(row, "valor")
+        if not raw_val:  # linhas de saldo/total sem valor
+            continue
+        try:
+            v = str(raw_val).strip()
+            sign_dc = ""
+            m = re.search(r"\s*([CD])\s*$", v, re.I)
+            if m:
+                sign_dc, v = m.group(1).upper(), v[:m.start()]
+            cents = parse_money_cents(v)
+            sign_dc = sign_dc or _pick(row, "dc").upper()[:1]
+            if sign_dc == "D" and cents > 0:
+                cents = -cents
+            raw_date = _pick(row, "data")
+            hora = _pick(row, "hora")
+            has_time = bool(re.search(r"\d{1,2}:\d{2}", raw_date + " " + hora))
+            when = parse_datetime(f"{raw_date} {hora}".strip() if hora and ":" not in raw_date else raw_date)
+            hist = _pick(row, "hist")
+            out.append(Settlement(
+                source=SettlementSource.BANK, settlement_id=_pick(row, "doc") or f"CSV-{n}", occurred_at=when,
+                method=PaymentMethod.PIX if "PIX" in hist.upper() else None,
+                gross_cents=cents, net_cents=cents, raw_memo=hist or None, has_time=has_time))
+        except (ParseError, ValueError) as e:
+            raise ParseError(f"{path}: linha {n}: {e}") from e
+    return out
+
+
+def parse_bank_statement(path: str | Path) -> list[Settlement]:
+    """Escolhe o parser pela extensão: OFX ou CSV/Excel."""
+    return parse_ofx(path) if Path(path).suffix.lower() == ".ofx" else parse_bank_csv(path)

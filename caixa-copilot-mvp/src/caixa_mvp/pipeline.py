@@ -10,7 +10,7 @@ from .engine.cash_drawer import DrawerResult, evaluate_drawer
 from .engine.invariants import InvariantReport, run_invariants
 from .engine.reconciler import ReconciliationResult, reconcile
 from .engine.splitter import SplitResult, split_commissions
-from .extractors.deterministic import (parse_acquirer_report, parse_drawer, parse_ofx,
+from .extractors.deterministic import (parse_acquirer_report, parse_bank_statement, parse_drawer,
                                        parse_system_report)
 from .models import Comanda, DrawerDay, Profile, Settlement
 
@@ -45,7 +45,7 @@ def run_closing(profile: Profile, comandas: list[Comanda], settlements: list[Set
 def load_inputs(sistema: Path, ofx: Path | None, adquirente: Path | None, gaveta: Path | None):
     settlements: list[Settlement] = []
     if ofx:
-        settlements += parse_ofx(ofx)
+        settlements += parse_bank_statement(ofx)
     if adquirente:
         settlements += parse_acquirer_report(adquirente)
     return (parse_system_report(sistema), settlements, parse_drawer(gaveta) if gaveta else None)

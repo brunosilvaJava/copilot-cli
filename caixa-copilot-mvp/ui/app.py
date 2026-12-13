@@ -34,7 +34,7 @@ for col, (label, key) in zip(cols, DEMOS.items()):
         st.session_state["origem"] = label
 with cols[-1].expander("Upload de arquivos reais", expanded=False):
     up = {k: st.file_uploader(lbl, key=k) for k, lbl in [
-        ("sis", "Relatório operacional (CSV/Excel)"), ("ofx", "Extrato bancário (OFX)"),
+        ("sis", "Relatório operacional (CSV/Excel)"), ("ofx", "Extrato bancário (OFX ou CSV)"),
         ("adq", "Relatório da adquirente (CSV/Excel)"), ("gav", "Movimentação da gaveta (JSON)")]}
     if st.button("Processar upload", disabled=up["sis"] is None):
         tmp = Path(tempfile.mkdtemp(prefix="caixa_"))

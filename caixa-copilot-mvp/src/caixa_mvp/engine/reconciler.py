@@ -72,8 +72,11 @@ def _compatible(o: _Op, f: _Fin, tol: int, window: int, same_method: bool = True
     if same_method and (f.pool is not _pool(o.method)
                         or (f.pool is SettlementSource.ACQUIRER and f.s.method is not o.method)):
         return False
-    return (abs(f.s.gross_cents - o.amount) <= tol
-            and abs((f.s.occurred_at - o.at).total_seconds()) <= window * 60)
+    if abs(f.s.gross_cents - o.amount) > tol:
+        return False
+    if not f.s.has_time:  # só a data: não dá para aplicar a janela de minutos
+        return f.s.occurred_at.date() == o.at.date()
+    return abs((f.s.occurred_at - o.at).total_seconds()) <= window * 60
 
 
 class _UF:

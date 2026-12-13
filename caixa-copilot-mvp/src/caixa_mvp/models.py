@@ -77,6 +77,7 @@ class Settlement(_Strict):
     gross_cents: int
     net_cents: int
     raw_memo: str | None = Field(default=None, repr=False)  # PII potencial: nunca sai do processo
+    has_time: bool = True  # False quando a fonte traz só a data (ex.: extrato CSV): a janela vira "mesmo dia"
 
 
 class CashMovement(_Strict):
