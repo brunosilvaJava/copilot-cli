@@ -1,0 +1,7 @@
+tipo;hora;descricao;valor
+SALDO_INICIAL;09:00;Fundo de troco;100,00
+SUPRIMENTO;09:00;Reforço de troco;50,00
+ENTRADA;18:00;Vendas em dinheiro;230,00
+SANGRIA;12:30;Retirada para o dono;60,00
+DESPESA;15:10;Compra de café e copos (fictícia);35,00
+SALDO_FINAL_SISTEMA;18:30;Saldo esperado pelo sistema;285,00

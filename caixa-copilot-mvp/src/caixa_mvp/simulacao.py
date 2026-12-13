@@ -72,6 +72,8 @@ def generate_day(day: datetime, planted: bool, prof: Profile) -> dict:
             pays = [("PIX", a), ("CREDITO_AVISTA", total - a)]
         status = "PAID"
         if planted:
+            if cid in ("S005", "S012", "S025"):
+                pays = [("DINHEIRO", total)]  # garante vendas em dinheiro para exercitar a gaveta
             if cid == "S010":
                 pays = [("DEBITO", total)]  # taxa da adquirente acima da tabela
             if cid == "S015":
@@ -148,9 +150,11 @@ def build_all(base: Path) -> None:
     for d in PILOT_DATES:
         day = datetime.strptime(d, "%Y-%m-%d")
         dirp = base / d
-        write_day(dirp, generate_day(day, planted=(d == MAIN), prof=prof))
+        data = generate_day(day, planted=(d == MAIN), prof=prof)
+        write_day(dirp, data)
         if d == MAIN:
             write_muse(dirp, prof)
+            write_open_items(dirp / "em_aberto", dirp, data, prof)
 
 
 def load_dir(dirp: Path):
@@ -264,3 +268,93 @@ def render(base: Path) -> str:
           "- Precisão validada pelo dono: **pendente** (depende de revisão real com o dono)",
           "- Preço e renovação: **pendente** (decisão do dono, fora da simulação)"]
     return "\n".join(L) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Arquivos FICTÍCIOS para as decisões em aberto. Os formatos são palpites: o AppBarber real pode ser diferente.
+# ---------------------------------------------------------------------------
+DESPESA_CENTS = 3500
+
+
+def _w(path: Path, header: list[str], rows: list[list], encoding: str = "utf-8") -> None:
+    with path.open("w", encoding=encoding, newline="") as f:
+        w = csv.writer(f, delimiter=";", lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def write_open_items(out: Path, dirp: Path, data: dict, prof: Profile) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    cs = parse_system_report(dirp / "relatorio_sistema.csv")
+    paid = [c for c in cs if c.status is ComandaStatus.PAID]
+
+    # 1) Relatório de comissões do "sistema": calcula sobre o bruto (não desconta a taxa antes), ao contrário do contrato.
+    sys_prof = prof.model_copy(update={"deduct_card_fee_before_split": False})
+    split = split_commissions(cs, sys_prof)
+    rows = []
+    for st in split.statements:
+        by = {cat: sum(i.gross_cents for i in split.items
+                       if i.professional_id == st.professional_id and i.category is cat) for cat in Category}
+        rows.append([st.professional_id, _money(by[Category.SERVICO]), _money(by[Category.PRODUTO]),
+                     _money(by[Category.GORJETA]), _money(sum(by.values())), _money(st.commission_cents)])
+    _w(out / "appbarber_relatorio_comissoes.csv",
+       ["profissional", "servicos", "produtos", "gorjetas", "total_producao", "comissao_calculada"], rows)
+
+    # 2) Relatório de caixa com DESPESA (o motor ainda não modela despesa).
+    cash = sum(p.amount_cents for c in paid for p in c.payments if p.method is PaymentMethod.DINHEIRO)
+    saldo_final = 10_000 + cash + 5_000 - 6_000 - DESPESA_CENTS
+    _w(out / "appbarber_relatorio_caixa.csv", ["tipo", "hora", "descricao", "valor"], [
+        ["SALDO_INICIAL", "09:00", "Fundo de troco", _money(10_000)],
+        ["SUPRIMENTO", "09:00", "Reforço de troco", _money(5_000)],
+        ["ENTRADA", "18:00", "Vendas em dinheiro", _money(cash)],
+        ["SANGRIA", "12:30", "Retirada para o dono", _money(6_000)],
+        ["DESPESA", "15:10", "Compra de café e copos (fictícia)", _money(DESPESA_CENTS)],
+        ["SALDO_FINAL_SISTEMA", "18:30", "Saldo esperado pelo sistema", _money(saldo_final)]])
+
+    # 3) Atendimentos em formato "largo": pagamento só na primeira linha da comanda, status em português.
+    header = ["comanda", "data_hora", "profissional", "item", "categoria", "valor_item", "forma_pagamento_1",
+              "valor_pago_1", "forma_pagamento_2", "valor_pago_2", "nsu", "situacao"]
+    wide = []
+    for c in cs:
+        for k, it in enumerate(c.items):
+            p1 = c.payments[0] if k == 0 else None
+            p2 = c.payments[1] if k == 0 and len(c.payments) > 1 else None
+            nsu = next((p.nsu for p in c.payments if p.nsu), "") if k == 0 else ""
+            wide.append([c.comanda_id, c.opened_at.strftime(DT), it.professional_id, it.item_id, it.category.value,
+                         _money(it.gross_cents), p1.method.value if p1 else "", _money(p1.amount_cents) if p1 else "",
+                         p2.method.value if p2 else "", _money(p2.amount_cents) if p2 else "", nsu,
+                         "CANCELADO" if c.status is ComandaStatus.CANCELLED else "FINALIZADO"])
+    _w(out / "appbarber_atendimentos.csv", header, wide)
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.append(header)
+    for r in wide:
+        ws.append(r)
+    wb.save(out / "appbarber_atendimentos.xlsx")
+
+    # 4) Extrato bancário em CSV, com hora e sem hora (muitos bancos exportam só a data).
+    cp = "cp1252"
+    com_hora = [[dt.strftime(DT), memo, fit, _money(v), "C"] for dt, v, fit, memo in data["ofx"]]
+    com_hora.append(["12/12/2026 12:00", "TARIFA PACOTE SERVICOS", "TAR001", _money(250), "D"])
+    com_hora.append(["12/12/2026 12:40", "PIX ENVIADO FORNECEDOR FICTICIO", "E2EOUT01", _money(8_000), "D"])
+    _w(out / "extrato_banco_com_hora.csv", ["Data/Hora", "Histórico", "Documento", "Valor", "D/C"], com_hora, cp)
+    sem_hora = [[r[0][:10]] + r[1:] for r in com_hora]
+    _w(out / "extrato_banco_sem_hora.csv", ["Data", "Histórico", "Documento", "Valor", "D/C"], sem_hora, cp)
+
+    (out / "LEIA-ME.md").write_text(LEIA_ME, encoding="utf-8")
+
+
+LEIA_ME = """# Arquivos fictícios para as decisões em aberto
+
+> **FICTÍCIO.** Gerados por código (`caixa_mvp.simulacao.write_open_items`) a partir do sábado simulado de 12/12/2026.
+> Os formatos são **palpites**: o AppBarber e os bancos reais podem ser diferentes. Não há parser para estes arquivos ainda.
+
+| Arquivo | Decisão em aberto | O que ele ensaia |
+| :-- | :-- | :-- |
+| `appbarber_relatorio_caixa.csv` | Despesas no caixa | Linha `DESPESA` (R$ 35,00). O motor não modela despesa: a gaveta fecharia com diferença. |
+| `extrato_banco_com_hora.csv` | Extrato em CSV | Créditos e débitos (`D/C`), data **com hora**, acentos em cp1252. Débitos não são vendas. |
+| `extrato_banco_sem_hora.csv` | Extrato em CSV | Só a data. A janela de 30 min não funciona: Pix de mesmo valor viram ambíguos. |
+| `appbarber_relatorio_comissoes.csv` | Relatório de comissões | Comissão do "sistema" calculada **sobre o bruto**, diferente do contrato (taxa antes). A diferença é achado de auditoria. |
+| `appbarber_atendimentos.csv` / `.xlsx` | Relatório de atendimentos | Formato "largo": pagamento só na primeira linha da comanda, até 2 formas por linha, situação em português. |
+"""

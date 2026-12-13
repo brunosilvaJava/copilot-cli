@@ -7,8 +7,8 @@
 | Arquivo | Resultado | Detalhe |
 | :-- | :-- | :-- |
 | relatorio_sistema.csv | OK | 30 registros lidos |
-| extrato_pix.ofx | OK | 12 registros lidos |
-| relatorio_adquirente.csv | OK | 21 registros lidos |
+| extrato_pix.ofx | OK | 10 registros lidos |
+| relatorio_adquirente.csv | OK | 19 registros lidos |
 | movimentacao_gaveta.json | OK | 1 registros lidos |
 
 ## Gate 2 — recálculo vs contrato (sábado 12/12)
@@ -18,9 +18,9 @@
 
 | Profissional | Comissão pelo contrato | Pago pelo Muse (simulado) | Muse − contrato | Leitura |
 | :-- | --: | --: | --: | :-- |
-| PROF_01 | R$ 261,20 | R$ 261,20 | R$ 0,00 | bate |
-| PROF_02 | R$ 465,91 | R$ 465,91 | R$ 0,00 | bate |
-| PROF_03 | R$ 115,64 | R$ 127,64 | R$ 12,00 | achado de auditoria: pagamento histórico diferente do contrato |
+| PROF_01 | R$ 261,90 | R$ 261,90 | R$ 0,00 | bate |
+| PROF_02 | R$ 467,26 | R$ 467,26 | R$ 0,00 | bate |
+| PROF_03 | R$ 123,48 | R$ 135,48 | R$ 12,00 | achado de auditoria: pagamento histórico diferente do contrato |
 
 ## Divergências do sábado 12/12
 
@@ -39,7 +39,7 @@ Plantadas não detectadas: **nenhuma**
 | Data | Comandas | Invariantes | Motor = recálculo | Comissões | Divergências |
 | :-- | --: | :-- | :-- | --: | :-- |
 | 2026-12-05 | 30 | OK | sim | R$ 763,80 | AMBIGUOUS_MATCH×2 |
-| 2026-12-12 | 30 | OK | sim | R$ 842,75 | CANCELLED_SALE×1, DUPLICATE_SETTLEMENT×1, EXPECTED_CASH_MISMATCH×1, FEE_DISCREPANCY×1, MISSING_SETTLEMENT×1 |
+| 2026-12-12 | 30 | OK | sim | R$ 852,64 | CANCELLED_SALE×1, DUPLICATE_SETTLEMENT×1, EXPECTED_CASH_MISMATCH×1, FEE_DISCREPANCY×1, MISSING_SETTLEMENT×1 |
 | 2026-12-19 | 30 | OK | sim | R$ 838,56 | - |
 | 2026-12-26 | 30 | OK | sim | R$ 776,08 | - |
 

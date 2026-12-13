@@ -18,7 +18,7 @@
 
 ## 2. Arquivos do sábado (Gate 1)
 
-Os 4 arquivos do sistema foram gerados em `demo_data/simulacao_ficticia/2026-12-12/` e lidos sem erro (30 comandas, 12 Pix, 21 registros da adquirente, 1 gaveta).
+Os 4 arquivos do sistema foram gerados em `demo_data/simulacao_ficticia/2026-12-12/` e lidos sem erro (30 comandas, 10 Pix, 19 registros da adquirente, 1 gaveta).
 O 5º arquivo, o resumo do Muse, é `resumo_muse.csv`.
 
 ## 3. Topologia e contrato de comissões (simulados)
