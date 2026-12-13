@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Iterable
 
 from ..models import (BPS_TOTAL, Comanda, ComandaStatus, DrawerDay, PaymentMethod, Profile,
                       Settlement, SettlementSource)
@@ -39,6 +40,8 @@ class ReconciliationResult:
     fin_lines: list[FinLine]
     matched_pairs: int = 0
     reconciled_blocks: int = 0
+    confirmed: list[tuple[str, str]] = field(default_factory=list)            # (op_ref, fin_ref) aceitos
+    rejected: list[tuple[str, str, str]] = field(default_factory=list)        # (op_ref, fin_ref, motivo)
 
     def codes(self) -> list[str]:
         return [d.code for d in self.divergences]
@@ -94,8 +97,24 @@ class _UF:
         self.p[self.find(a)] = self.find(b)
 
 
+def index_refs(comandas: list[Comanda], settlements: list[Settlement]):
+    """Referências usadas nas divergências -> objetos (para a tela do gestor). Mesma numeração do reconcile()."""
+    ops = {f"{c.comanda_id}#{k}": (c, p) for c in comandas for k, p in enumerate(c.payments)}
+    fins, seen = {}, {}
+    for s in settlements:
+        if s.gross_cents <= 0:
+            continue
+        key = (s.source.value, s.settlement_id)
+        occ = seen.get(key, 0)
+        seen[key] = occ + 1
+        fins[f"{s.source.value}:{s.settlement_id}:{occ}"] = s
+    return ops, fins
+
+
 def reconcile(comandas: list[Comanda], settlements: list[Settlement], profile: Profile,
-              drawer: DrawerDay | None = None) -> ReconciliationResult:
+              drawer: DrawerDay | None = None,
+              confirmations: Iterable[tuple[str, str]] = ()) -> ReconciliationResult:
+    """confirmations: vínculos (op_ref, fin_ref) que o gestor confirmou à mão para resolver AMBIGUOUS_MATCH."""
     tol, window = profile.amount_tolerance_cents, profile.match_window_minutes
     divs: list[Divergence] = []
 
@@ -174,6 +193,27 @@ def reconcile(comandas: list[Comanda], settlements: list[Settlement], profile: P
                 f.used = f.linked = True
             blocks += 1
             fee_check(ops[0], fl, ops)
+
+    # --- Confirmação manual do gestor (antes da camada 3, para reduzir os grupos ambíguos) ---
+    confirmed: list[tuple[str, str]] = []
+    rejected: list[tuple[str, str, str]] = []
+    ops_by_ref = {o.ref: o for o in paid_ops}
+    fins_by_ref = {f.ref: f for f in fins}
+    for oref, fref in confirmations:
+        o, f = ops_by_ref.get(oref), fins_by_ref.get(fref)
+        if o is None or f is None:
+            rejected.append((oref, fref, "referência inexistente"))
+        elif o.done:
+            rejected.append((oref, fref, "venda já conciliada"))
+        elif f.used:
+            rejected.append((oref, fref, "liquidação já usada"))
+        elif f.pool is not _pool(o.method) or (f.pool is SettlementSource.ACQUIRER and f.s.method is not o.method):
+            rejected.append((oref, fref, "forma de pagamento incompatível"))
+        elif abs(f.s.gross_cents - o.amount) > tol:
+            rejected.append((oref, fref, "valores diferentes"))
+        else:
+            link(o, f)
+            confirmed.append((oref, fref))
 
     # --- Camada 3: valor + janela, com trava anti-ambiguidade ---
     def components(ops: list[_Op], fl: list[_Fin], same_method: bool):
@@ -269,4 +309,4 @@ def reconcile(comandas: list[Comanda], settlements: list[Settlement], profile: P
                                       FinState.CONCILIADA if f.linked else FinState.SOBRA_NAO_LANCADA)
                               for f in fins]
     divs.sort(key=lambda d: (ORDER.index(d.code), d.op_refs, d.fin_refs))
-    return ReconciliationResult(divs, states, fin_lines, pairs, blocks)
+    return ReconciliationResult(divs, states, fin_lines, pairs, blocks, confirmed, rejected)

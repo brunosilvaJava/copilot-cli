@@ -23,3 +23,12 @@ Estas decisões são minhas, tomadas a pedido, e podem ser revertidas. O dono do
 - ~~Relatório de atendimentos do AppBarber: sem parser.~~ **Feito** (`parse_appointments_wide`, branch `claude/parser-atendimentos`; `parse_operational_report` detecta o formato). O layout é um palpite: confirmar com o arquivo real.
 - Relatório de comissões do AppBarber: sem parser (serve só para comparar com o contrato, como achado de auditoria).
 - `PAYMENT_METHOD_SWAP`: o plano revisado exige um atendimento de valor X no AppBarber; o código já exige uma venda não conciliada de valor X, o que equivale.
+
+## Confirmação manual de `AMBIGUOUS_MATCH` (branch `claude/confirmacao-manual`)
+
+- O gestor escolhe, para cada venda de um grupo ambíguo, qual recebimento é o dela. O motor aplica os vínculos **antes** da camada 3: confirmar um par muitas vezes deixa o resto 1×1, que fecha sozinho.
+- Vínculo inválido é ignorado e a tela avisa o motivo (referência inexistente, venda já conciliada, liquidação já usada, forma de pagamento incompatível, valores diferentes). O gestor pode escolher pares cruzados.
+- O vínculo manual continua passando pela checagem de taxa (`FEE_DISCREPANCY`) e pelas 3 invariantes.
+- A comissão não depende do pareamento: confirmar ou não nunca muda o repasse.
+- Os vínculos ficam só na sessão da tela (somem ao carregar novos dados), podem ser desfeitos e têm CSV de registro. **Não são gravados em disco**: se a tela for recarregada, é preciso confirmar de novo.
+- O histórico do banco (que pode ter nome de cliente) aparece só nessa tela local e nunca entra no payload do LLM.

@@ -13,6 +13,7 @@ from caixa_mvp.engine.auditor import brl, openai_compatible  # noqa: E402
 from caixa_mvp.engine.splitter import SplitError  # noqa: E402
 from caixa_mvp.extractors.deterministic import ParseError  # noqa: E402
 from caixa_mvp.privacy.sanitizer import legend  # noqa: E402
+from caixa_mvp.engine.reconciler import index_refs  # noqa: E402
 from caixa_mvp.pipeline import DEMOS, load_demo, load_inputs, professionals, run_closing  # noqa: E402
 from caixa_mvp.statements import statement_csv, statement_markdown  # noqa: E402
 
@@ -32,6 +33,7 @@ for col, (label, key) in zip(cols, DEMOS.items()):
     if col.button(label, use_container_width=True):
         st.session_state["inputs"] = load_demo(key)
         st.session_state["origem"] = label
+        st.session_state["confirmations"] = []
 with cols[-1].expander("Upload de arquivos reais", expanded=False):
     up = {k: st.file_uploader(lbl, key=k) for k, lbl in [
         ("sis", "Relatório operacional (CSV/Excel)"), ("ofx", "Extrato bancário (OFX ou CSV)"),
@@ -47,6 +49,7 @@ with cols[-1].expander("Upload de arquivos reais", expanded=False):
         try:
             st.session_state["inputs"] = load_inputs(paths["sis"], paths.get("ofx"), paths.get("adq"), paths.get("gav"))
             st.session_state["origem"] = "Upload"
+            st.session_state["confirmations"] = []
         except (ParseError, ValueError) as e:
             st.error(f"Não consegui ler os arquivos: {e}")
 
@@ -70,7 +73,8 @@ if use_llm:
         st.warning("LLM não configurado; usando explicações determinísticas.")
 
 try:
-    rep = run_closing(profile, comandas, settlements, drawer, vales, llm, strict=False)
+    rep = run_closing(profile, comandas, settlements, drawer, vales, llm, strict=False,
+                      confirmations=st.session_state.get("confirmations", []))
 except SplitError as e:
     st.error(f"Dados inconsistentes, fechamento abortado: {e}")
     st.stop()
@@ -90,6 +94,58 @@ if not rep.explanations:
 for e in rep.explanations:
     (st.error if e.severidade == "Alta" else st.warning)(f"**{e.codigo}** ({e.severidade}) — {e.texto}"
                                                          + ("  _(reescrito por LLM)_" if e.origem == "llm" else ""))
+ambs = [d for d in rep.reconciliation.divergences if d.code == "AMBIGUOUS_MATCH"]
+if ambs:
+    ops_idx, fins_idx = index_refs(comandas, settlements)
+
+    def fin_label(r: str) -> str:
+        f = fins_idx[r]
+        quando = f"{f.occurred_at:%H:%M}" if f.has_time else f"dia {f.occurred_at:%d/%m}"
+        memo = f" · {f.raw_memo[:40]}" if f.raw_memo else ""
+        return f"{quando} · {brl(f.gross_cents)} · id …{f.settlement_id[-6:]}{memo}"
+
+    st.markdown("**Resolver ambiguidades** (o histórico do banco aparece só nesta tela, nunca vai ao LLM)")
+    NONE = "(não vincular)"
+    for gi, d in enumerate(ambs, start=1):
+        with st.expander(f"Grupo {gi}: {len(d.op_refs)} venda(s) × {len(d.fin_refs)} recebimento(s) de {brl(d.amount_cents)}",
+                         expanded=True):
+            choice = {}
+            for oref in d.op_refs:
+                c, p = ops_idx[oref]
+                choice[oref] = st.selectbox(f"Venda {c.comanda_id} · {c.opened_at:%H:%M} · {brl(p.amount_cents)}",
+                                            [NONE, *d.fin_refs], format_func=lambda r: r if r == NONE else fin_label(r),
+                                            key=f"amb_{oref}")
+            if st.button("Confirmar vínculos", key=f"amb_ok_{gi}"):
+                chosen = [(o, f) for o, f in choice.items() if f != NONE]
+                fins_chosen = [f for _, f in chosen]
+                if not chosen:
+                    st.warning("Escolha ao menos um vínculo.")
+                elif len(set(fins_chosen)) != len(fins_chosen):
+                    st.error("O mesmo recebimento foi escolhido para mais de uma venda.")
+                else:
+                    st.session_state["confirmations"] = list(st.session_state.get("confirmations", [])) + chosen
+                    st.rerun()
+
+conf = rep.reconciliation.confirmed
+for oref, fref, motivo in rep.reconciliation.rejected:
+    st.warning(f"Vínculo {oref} ↔ {fref} ignorado: {motivo}.")
+if conf:
+    ops_idx, fins_idx = index_refs(comandas, settlements)
+    with st.expander(f"Vínculos confirmados pelo gestor ({len(conf)})"):
+        for i, (oref, fref) in enumerate(conf):
+            c, p = ops_idx[oref]
+            f = fins_idx[fref]
+            a, b = st.columns([5, 1])
+            a.write(f"{c.comanda_id} ({brl(p.amount_cents)}) ↔ {f.settlement_id} ({f.occurred_at:%H:%M})")
+            if b.button("Desfazer", key=f"undo_{i}"):
+                lst = list(st.session_state.get("confirmations", []))
+                lst.remove((oref, fref))
+                st.session_state["confirmations"] = lst
+                st.rerun()
+        st.download_button("Baixar registro dos vínculos (CSV)",
+                           "venda;recebimento\n" + "\n".join(f"{o};{f}" for o, f in conf) + "\n",
+                           "vinculos_confirmados.csv")
+
 if rep.explanations:
     with st.expander("Legenda dos códigos (somente local, nunca enviada ao LLM)"):
         st.table([{"Código": k, "Referência real": v.replace("#0", "")}

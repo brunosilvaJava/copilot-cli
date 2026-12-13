@@ -32,10 +32,11 @@ class ClosingReport:
 
 def run_closing(profile: Profile, comandas: list[Comanda], settlements: list[Settlement],
                 drawer: DrawerDay | None = None, vales_cents: dict[str, int] | None = None,
-                llm: LLMFn | None = None, strict: bool = True) -> ClosingReport:
+                llm: LLMFn | None = None, strict: bool = True,
+                confirmations: list[tuple[str, str]] | tuple = ()) -> ClosingReport:
     """strict=True aborta com AccountingInvariantError; strict=False devolve o semáforo para a UI."""
     split = split_commissions(comandas, profile, vales_cents)
-    rec = reconcile(comandas, settlements, profile, drawer)
+    rec = reconcile(comandas, settlements, profile, drawer, confirmations)
     inv = run_invariants(comandas, rec.op_states, rec.fin_lines, split, raise_on_fail=strict)
     return ClosingReport(profile, tuple(comandas), split, rec,
                          evaluate_drawer(drawer, comandas) if drawer else None, inv,
