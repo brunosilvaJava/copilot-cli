@@ -279,3 +279,86 @@ def parse_bank_csv(path: str | Path) -> list[Settlement]:
 def parse_bank_statement(path: str | Path) -> list[Settlement]:
     """Escolhe o parser pela extensão: OFX ou CSV/Excel."""
     return parse_ofx(path) if Path(path).suffix.lower() == ".ofx" else parse_bank_csv(path)
+
+
+# ---------- relatório de atendimentos do AppBarber (formato "largo") ----------
+
+def _key(h: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", _norm(h)).strip("_")
+
+
+_METHODS = {
+    "dinheiro": PaymentMethod.DINHEIRO, "especie": PaymentMethod.DINHEIRO,
+    "pix": PaymentMethod.PIX,
+    "debito": PaymentMethod.DEBITO, "cartao_debito": PaymentMethod.DEBITO,
+    "credito": PaymentMethod.CREDITO_AVISTA, "credito_avista": PaymentMethod.CREDITO_AVISTA,
+    "credito_a_vista": PaymentMethod.CREDITO_AVISTA, "cartao_credito": PaymentMethod.CREDITO_AVISTA,
+    "credito_parcelado": PaymentMethod.CREDITO_PARCELADO, "parcelado": PaymentMethod.CREDITO_PARCELADO,
+}
+_CANCELLED = {"cancelado", "cancelada", "estornado", "estornada", "cancelled"}
+
+
+def _first(row: dict, *names: str) -> str:
+    for n in names:
+        v = row.get(n)
+        if v is not None and str(v).strip():
+            return str(v).strip() if not isinstance(v, datetime) else v.strftime("%d/%m/%Y %H:%M")
+    return ""
+
+
+def _method(raw: str) -> PaymentMethod:
+    k = _key(raw)
+    if k not in _METHODS:
+        raise ParseError(f"forma de pagamento desconhecida: {raw!r}")
+    return _METHODS[k]
+
+
+def parse_appointments_wide(path: str | Path) -> list[Comanda]:
+    """Uma linha por item; o pagamento aparece só na primeira linha da comanda (colunas forma_pagamento_N,
+    valor_pago_N, nsu). Células em branco repetem a comanda/data anterior (células mescladas)."""
+    groups: OrderedDict[str, dict] = OrderedDict()
+    last_cid = last_dt = ""
+    for n, raw in enumerate(read_table(path), start=2):
+        row = {_key(k): v for k, v in raw.items()}
+        try:
+            cid = _first(row, "comanda", "comanda_id", "numero_comanda", "n_comanda", "atendimento") or last_cid
+            dt = _first(row, "data_hora", "data", "data_atendimento", "abertura") or last_dt
+            if not cid or not dt:
+                raise ParseError("linha sem comanda ou data")
+            last_cid, last_dt = cid, dt
+            g = groups.setdefault(cid, {"at": parse_datetime(dt), "status": ComandaStatus.PAID,
+                                        "items": [], "pays": []})
+            if _key(_first(row, "situacao", "status", "estado")) in _CANCELLED:
+                g["status"] = ComandaStatus.CANCELLED
+            val = _first(row, "valor_item", "valor", "valor_total_item")
+            if val:
+                g["items"].append(LineItem(
+                    item_id=f"{cid}-{len(g['items']) + 1}",
+                    professional_id=_first(row, "profissional", "barbeiro", "colaborador"),
+                    category=Category(_norm(_first(row, "categoria", "tipo_item", "tipo")).upper()),
+                    gross_cents=parse_money_cents(val)))
+            nsu_left = [_first(row, k) for k in ("nsu", "nsu_1", "nsu_2", "nsu_3", "nsu_4")]
+            nsu_left = [x for x in nsu_left if x]
+            suffixes = sorted({m.group(1) for k in row if (m := re.fullmatch(r"forma_pagamento_?(\d*)", k))},
+                              key=lambda x: int(x or 1))
+            for suf in suffixes:
+                forma = _first(row, f"forma_pagamento_{suf}" if suf else "forma_pagamento",
+                               f"forma_pagamento{suf}")
+                if not forma:
+                    continue
+                amount = _first(row, f"valor_pago_{suf}" if suf else "valor_pago", f"valor_pago{suf}")
+                method = _method(forma)
+                nsu = nsu_left.pop(0) if nsu_left and method not in (PaymentMethod.DINHEIRO, PaymentMethod.PIX) else None
+                g["pays"].append(Payment(method=method, amount_cents=parse_money_cents(amount), nsu=nsu))
+        except (ParseError, ValueError) as e:
+            raise ParseError(f"{path}: linha {n}: {e}") from e
+    return [Comanda(comanda_id=cid, opened_at=g["at"], status=g["status"],
+                    items=tuple(g["items"]), payments=tuple(g["pays"])) for cid, g in groups.items()]
+
+
+def parse_operational_report(path: str | Path) -> list[Comanda]:
+    """Detecta o formato: com coluna 'tipo' = longo (ITEM/PAGAMENTO); senão, largo (uma linha por item)."""
+    rows = read_table(path)
+    if rows and str(rows[0].get("tipo") or "").strip().upper() in {"ITEM", "PAGAMENTO"}:
+        return parse_system_report(path)
+    return parse_appointments_wide(path)

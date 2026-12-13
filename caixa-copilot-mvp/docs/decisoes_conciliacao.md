@@ -20,5 +20,6 @@ Estas decisões são minhas, tomadas a pedido, e podem ser revertidas. O dono do
 
 - Relatório de caixa com "despesas": o motor não modela despesa.
 - ~~Extrato bancário em CSV: sem parser.~~ **Feito** (`parse_bank_csv`, branch `claude/parser-extrato-csv`): aceita cabeçalhos variados, linhas de abertura, sinal por `D/C`, sufixo `C`/`D` ou valor negativo. Sem hora na data, o pareamento usa só o dia e vendas de mesmo valor viram `AMBIGUOUS_MATCH`.
-- Relatórios de comissões e de atendimentos do AppBarber: formato real desconhecido.
+- ~~Relatório de atendimentos do AppBarber: sem parser.~~ **Feito** (`parse_appointments_wide`, branch `claude/parser-atendimentos`; `parse_operational_report` detecta o formato). O layout é um palpite: confirmar com o arquivo real.
+- Relatório de comissões do AppBarber: sem parser (serve só para comparar com o contrato, como achado de auditoria).
 - `PAYMENT_METHOD_SWAP`: o plano revisado exige um atendimento de valor X no AppBarber; o código já exige uma venda não conciliada de valor X, o que equivale.

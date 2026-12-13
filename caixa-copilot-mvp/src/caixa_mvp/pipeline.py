@@ -11,7 +11,7 @@ from .engine.invariants import InvariantReport, run_invariants
 from .engine.reconciler import ReconciliationResult, reconcile
 from .engine.splitter import SplitResult, split_commissions
 from .extractors.deterministic import (parse_acquirer_report, parse_bank_statement, parse_drawer,
-                                       parse_system_report)
+                                       parse_operational_report)
 from .models import Comanda, DrawerDay, Profile, Settlement
 
 DEMO_DIR = Path(__file__).resolve().parents[2] / "demo_data"
@@ -48,7 +48,7 @@ def load_inputs(sistema: Path, ofx: Path | None, adquirente: Path | None, gaveta
         settlements += parse_bank_statement(ofx)
     if adquirente:
         settlements += parse_acquirer_report(adquirente)
-    return (parse_system_report(sistema), settlements, parse_drawer(gaveta) if gaveta else None)
+    return (parse_operational_report(sistema), settlements, parse_drawer(gaveta) if gaveta else None)
 
 
 def load_demo(key: str):
