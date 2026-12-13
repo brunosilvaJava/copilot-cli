@@ -64,3 +64,13 @@ def sanitize_divergences(divs: Iterable[Divergence], forbidden: Iterable[str] = 
         })
     assert_no_pii(json.dumps(out, ensure_ascii=False), forbidden)
     return out
+
+
+def legend(divs: Iterable[Divergence]) -> dict[str, str]:
+    """Código anônimo -> referência real. Uso local (UI do gestor); NUNCA entra em payload de LLM."""
+    an = Anonymizer()
+    out: dict[str, str] = {}
+    for d in divs:  # mesma ordem de sanitize_divergences => mesmos códigos
+        out.update({an.item(r): r for r in d.op_refs})
+        out.update({an.fin(r): r for r in d.fin_refs})
+    return out
